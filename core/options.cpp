@@ -521,7 +521,8 @@ bool OptsInternal::Parse(boost::program_options::variables_map &vm, RPiCamApp *a
 			std::cout << "Available cameras" << std::endl << "-----------------" << std::endl;
 			for (auto const &cam : cameras)
 			{
-				cam->acquire();
+				// A camera in use by another process cannot be configured to list its modes.
+				bool busy = cam->acquire() == -EBUSY;
 
 				std::stringstream sensor_props;
 				sensor_props << idx++ << " : " << *cam->properties().get(libcamera::properties::Model) << " [";
@@ -556,6 +557,14 @@ bool OptsInternal::Parse(boost::program_options::variables_map &vm, RPiCamApp *a
 				sensor_props.seekp(-1, sensor_props.cur);
 				sensor_props << "] (" << cam->id() << ")";
 				std::cout << sensor_props.str() << std::endl;
+
+				if (busy)
+				{
+					std::cout << "    BUSY: Camera is in use, unable to enumerate modes, properties and controls."
+							  << std::endl
+							  << std::endl;
+					continue;
+				}
 
 				ControlInfoMap control_map;
 				Size max_size;
