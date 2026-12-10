@@ -16,6 +16,7 @@ import fcntl
 import json
 import os
 import os.path
+import re
 import subprocess
 import sys
 from timeit import default_timer as timer
@@ -338,6 +339,18 @@ def test_preview(exe_dir, output_dir, preview_dir):
 def check_size(file, limit, preamble):
     if os.path.getsize(file) < limit:
         raise TestFailure(preamble + " failed, file " + file + " too small")
+
+
+def check_pixel_format(logfile, pixel_format, preamble):
+    # libcamera logs the configured streams at INFO level, e.g.
+    # "configuring streams: (0) 640x480-NV12/SMPTE170M ...". The line is only
+    # absent if libcamera logging has been turned down, so skip the check then.
+    log_text = open(logfile, "r").read()
+    match = re.search(r"configuring streams: \(0\) \S+-(\w+)/", log_text)
+    if match and match.group(1) != pixel_format:
+        raise TestFailure(
+            preamble + " failed, video stream format is " + match.group(1)
+        )
 
 
 def check_metadata(file, timestamp_file, preamble):
@@ -780,7 +793,21 @@ def test_vid(exe_dir, output_dir, preview_dir, encoder_dir):
     check_time(time_taken, 2, 6, "test_vid: mjpeg test")
     check_size(output_mjpeg, 1024, "test_vid: mjpeg test")
 
+    # The NV12 libx264 test only runs on Pi 5, after which the remaining
+    # tests are skipped.
     if platform == "pisp":
+        # "libav x264 nv12 mkv test". As the libav libx264 mkv test, but with an NV12 video stream.
+        print("    libav libx264 nv12 mkv test")
+        libx264 = ["--codec", "libav", "--libav-video-codec", "libx264"]
+        nv12 = ["--pixel-format", "nv12"]
+        retcode, time_taken = run_executable(
+            args + ["-t", "2000", *libx264, *nv12, "-o", output_mkv], logfile
+        )
+        check_retcode(retcode, "test_vid: libav libx264 nv12 mkv test")
+        check_time(time_taken, 2, 6, "test_vid: libav libx264 nv12 mkv test")
+        check_size(output_mkv, 1024, "test_vid: libav libx264 nv12 mkv test")
+        check_pixel_format(logfile, "NV12", "test_vid: libav libx264 nv12 mkv test")
+
         print("skipping unsupported Pi 5 rpicam-vid tests")
         return
 
