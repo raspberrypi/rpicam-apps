@@ -34,6 +34,8 @@ struct VideoOptions : public Options
 			 "Force PPS/SPS header with every I frame (h264 only)")
 			("codec", value<std::string>(&v_->codec)->default_value("h264"),
 			 "Set the codec to use, either h264, libav (if available), mjpeg or yuv420")
+			("pixel-format", value<std::string>(&v_->pixel_format)->default_value("yuv420"),
+			 "Set the pixel format of the video stream, either yuv420 or nv12")
 			("encoder-libs", value<std::string>(&v_->encoder_libs)->default_value(""),
 			 "Set a custom location for the encoder library .so files")
 			("save-pts", value<std::string>(&v_->save_pts),

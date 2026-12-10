@@ -286,6 +286,7 @@ struct OptsInternal
 	unsigned int intra;
 	bool inline_headers;
 	std::string codec;
+	std::string pixel_format;
 	std::string libav_video_codec;
 	std::string libav_video_codec_opts;
 	std::string libav_format;

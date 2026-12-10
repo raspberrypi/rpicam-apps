@@ -894,6 +894,14 @@ bool OptsInternal::ParseVideo()
 		codec = "mjpeg";
 	else
 		throw std::runtime_error("unrecognised codec " + codec);
+	if (strcasecmp(pixel_format.c_str(), "yuv420") == 0)
+		pixel_format = "yuv420";
+	else if (strcasecmp(pixel_format.c_str(), "nv12") == 0)
+		pixel_format = "nv12";
+	else
+		throw std::runtime_error("unrecognised pixel format " + pixel_format);
+	if (pixel_format == "nv12" && codec == "mjpeg")
+		throw std::runtime_error("the mjpeg codec does not support the nv12 pixel format");
 	if (strcasecmp(initial.c_str(), "pause") == 0)
 		pause = true;
 	else if (strcasecmp(initial.c_str(), "record") == 0)
@@ -936,6 +944,7 @@ void OptsInternal::PrintVideo() const
 	std::cerr << "    inline: " << inline_headers << std::endl;
 	std::cerr << "    save-pts: " << save_pts << std::endl;
 	std::cerr << "    codec: " << codec << std::endl;
+	std::cerr << "    pixel-format: " << pixel_format << std::endl;
 	std::cerr << "    quality (for MJPEG): " << quality << std::endl;
 	std::cerr << "    keypress: " << keypress << std::endl;
 	std::cerr << "    signal: " << signal << std::endl;

@@ -11,6 +11,8 @@
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 
+#include <vector>
+
 #include "core/options.hpp"
 
 #include "preview.hpp"
@@ -372,6 +374,17 @@ void DrmPreview::makeBuffer(int fd, size_t size, StreamInfo const &info, Buffer 
 	{
 		first_time_ = false;
 
+		// The libcamera pixel format fourcc is the DRM fourcc. If it differs from
+		// the one the plane was chosen for, find a plane that supports it.
+		if (info.pixel_format.fourcc() != out_fourcc_)
+		{
+			out_fourcc_ = info.pixel_format.fourcc();
+			planeId_ = 0;
+			findPlane();
+			if (!planeId_)
+				throw std::runtime_error("drm: no plane supports pixel format " + info.pixel_format.toString());
+		}
+
 		setup_colour_space(drmfd_, planeId_, info.colour_space);
 	}
 
@@ -382,10 +395,14 @@ void DrmPreview::makeBuffer(int fd, size_t size, StreamInfo const &info, Buffer 
 	if (drmPrimeFDToHandle(drmfd_, fd, &buffer.bo_handle))
 		throw std::runtime_error("drmPrimeFDToHandle failed for fd " + std::to_string(fd));
 
-	uint32_t offsets[4] = { 0, info.stride * info.height,
-							info.stride * info.height + (info.stride / 2) * (info.height / 2) };
-	uint32_t pitches[4] = { info.stride, info.stride / 2, info.stride / 2 };
-	uint32_t bo_handles[4] = { buffer.bo_handle, buffer.bo_handle, buffer.bo_handle };
+	uint32_t offsets[4] = {}, pitches[4] = {}, bo_handles[4] = {};
+	std::vector<PlaneLayout> planes = GetYuvPlaneLayout(info);
+	for (unsigned int i = 0; i < planes.size(); i++)
+	{
+		offsets[i] = planes[i].offset;
+		pitches[i] = planes[i].stride;
+		bo_handles[i] = buffer.bo_handle;
+	}
 
 	if (drmModeAddFB2(drmfd_, info.width, info.height, out_fourcc_, bo_handles, pitches, offsets, &buffer.fb_handle, 0))
 		throw std::runtime_error("drmModeAddFB2 failed: " + std::string(ERRSTR));

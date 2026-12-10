@@ -112,8 +112,9 @@ H264Encoder::H264Encoder(VideoOptions const *options, StreamInfo const &info)
 	fmt.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
 	fmt.fmt.pix_mp.width = info.width;
 	fmt.fmt.pix_mp.height = info.height;
-	// We assume YUV420 here, but it would be nice if we could do something
-	// like info.pixel_format.toV4L2Fourcc();
+	// The hardware encoder only supports YUV420.
+	if (info.pixel_format != libcamera::formats::YUV420)
+		throw std::runtime_error("H.264 encoder only supports YUV420, not " + info.pixel_format.toString());
 	fmt.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_YUV420;
 	fmt.fmt.pix_mp.plane_fmt[0].bytesperline = info.stride;
 	fmt.fmt.pix_mp.field = V4L2_FIELD_ANY;

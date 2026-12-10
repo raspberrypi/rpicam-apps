@@ -139,11 +139,14 @@ public:
 
 		// Because the source buffer is uncached, and we want to read it a byte at a time,
 		// take a copy of each row used. This is a speedup provided memcpy() is vectorized.
+		// For NV12 the U and V samples are interleaved in a single full-stride chroma row.
+		const bool nv12 = info.pixel_format == libcamera::formats::NV12;
+		const unsigned int uv_step = nv12 ? 2 : 1;
 		tmp_stripe_.resize(2 * info.stride);
 		uint8_t const *Y_start = span.data();
 		uint8_t *Y_row = &tmp_stripe_[0];
 		uint8_t *U_row = Y_row + info.stride;
-		uint8_t *V_row = U_row + (info.stride >> 1);
+		uint8_t *V_row = nv12 ? U_row + 1 : U_row + (info.stride >> 1);
 
 		// Possibly this should be locked in case a repaint is happening? In practice the risk
 		// is only that there might be some tearing, so I don't think we worry. We could speed
@@ -156,16 +159,21 @@ public:
 			unsigned x_pos = x_step >> 1;
 
 			memcpy(Y_row, Y_start + row * info.stride, info.stride);
-			memcpy(U_row, Y_start + ((4 * info.height + row) >> 1) * (info.stride >> 1), info.stride >> 1);
-			memcpy(V_row, Y_start + ((5 * info.height + row) >> 1) * (info.stride >> 1), info.stride >> 1);
+			if (nv12)
+				memcpy(U_row, Y_start + (info.height + (row >> 1)) * info.stride, info.stride);
+			else
+			{
+				memcpy(U_row, Y_start + ((4 * info.height + row) >> 1) * (info.stride >> 1), info.stride >> 1);
+				memcpy(V_row, Y_start + ((5 * info.height + row) >> 1) * (info.stride >> 1), info.stride >> 1);
+			}
 
 			for (unsigned int x = 0; x < window_width_; x += 2)
 			{
 				int Y0 = Y_row[x_pos >> 16];
 				x_pos += x_step;
 				int Y1 = Y_row[x_pos >> 16];
-				int U = U_row[x_pos >> 17];
-				int V = V_row[x_pos >> 17];
+				int U = U_row[(x_pos >> 17) * uv_step];
+				int V = V_row[(x_pos >> 17) * uv_step];
 				x_pos += x_step;
 				Y0 -= offsetY;
 				Y1 -= offsetY;
