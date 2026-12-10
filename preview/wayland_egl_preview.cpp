@@ -15,6 +15,7 @@
 #include <map>
 #include <poll.h>
 #include <string>
+#include <vector>
 
 #include "core/options.hpp"
 
@@ -528,37 +529,29 @@ void WaylandEglPreview::makeBuffer(int fd, size_t size, StreamInfo const &info, 
 	EGLint encoding, range;
 	get_colour_space_info(info.colour_space, encoding, range);
 
-	EGLint attribs[] = { EGL_WIDTH,
-						 static_cast<EGLint>(info.width),
-						 EGL_HEIGHT,
-						 static_cast<EGLint>(info.height),
-						 EGL_LINUX_DRM_FOURCC_EXT,
-						 DRM_FORMAT_YUV420,
-						 EGL_DMA_BUF_PLANE0_FD_EXT,
-						 fd,
-						 EGL_DMA_BUF_PLANE0_OFFSET_EXT,
-						 0,
-						 EGL_DMA_BUF_PLANE0_PITCH_EXT,
-						 static_cast<EGLint>(info.stride),
-						 EGL_DMA_BUF_PLANE1_FD_EXT,
-						 fd,
-						 EGL_DMA_BUF_PLANE1_OFFSET_EXT,
-						 static_cast<EGLint>(info.stride * info.height),
-						 EGL_DMA_BUF_PLANE1_PITCH_EXT,
-						 static_cast<EGLint>(info.stride / 2),
-						 EGL_DMA_BUF_PLANE2_FD_EXT,
-						 fd,
-						 EGL_DMA_BUF_PLANE2_OFFSET_EXT,
-						 static_cast<EGLint>(info.stride * info.height + (info.stride / 2) * (info.height / 2)),
-						 EGL_DMA_BUF_PLANE2_PITCH_EXT,
-						 static_cast<EGLint>(info.stride / 2),
-						 EGL_YUV_COLOR_SPACE_HINT_EXT,
-						 encoding,
-						 EGL_SAMPLE_RANGE_HINT_EXT,
-						 range,
-						 EGL_NONE };
+	// The libcamera pixel format fourcc is the DRM fourcc.
+	std::vector<EGLint> attribs = { EGL_WIDTH,
+									static_cast<EGLint>(info.width),
+									EGL_HEIGHT,
+									static_cast<EGLint>(info.height),
+									EGL_LINUX_DRM_FOURCC_EXT,
+									static_cast<EGLint>(info.pixel_format.fourcc()) };
 
-	EGLImage image = eglCreateImageKHR(egl_display_, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, attribs);
+	static const EGLint plane_attribs[3][3] = {
+		{ EGL_DMA_BUF_PLANE0_FD_EXT, EGL_DMA_BUF_PLANE0_OFFSET_EXT, EGL_DMA_BUF_PLANE0_PITCH_EXT },
+		{ EGL_DMA_BUF_PLANE1_FD_EXT, EGL_DMA_BUF_PLANE1_OFFSET_EXT, EGL_DMA_BUF_PLANE1_PITCH_EXT },
+		{ EGL_DMA_BUF_PLANE2_FD_EXT, EGL_DMA_BUF_PLANE2_OFFSET_EXT, EGL_DMA_BUF_PLANE2_PITCH_EXT },
+	};
+	std::vector<PlaneLayout> planes = GetYuvPlaneLayout(info);
+	for (unsigned int i = 0; i < planes.size(); i++)
+		attribs.insert(attribs.end(),
+					   { plane_attribs[i][0], fd, plane_attribs[i][1], static_cast<EGLint>(planes[i].offset),
+						 plane_attribs[i][2], static_cast<EGLint>(planes[i].stride) });
+
+	attribs.insert(attribs.end(),
+				   { EGL_YUV_COLOR_SPACE_HINT_EXT, encoding, EGL_SAMPLE_RANGE_HINT_EXT, range, EGL_NONE });
+
+	EGLImage image = eglCreateImageKHR(egl_display_, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, attribs.data());
 	if (!image)
 		throw std::runtime_error("failed to import fd " + std::to_string(fd));
 

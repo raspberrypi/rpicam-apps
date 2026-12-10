@@ -133,8 +133,13 @@ void LibAvEncoder::initVideoCodec(VideoOptions const *options, StreamInfo const 
 	codec_ctx_[Video]->height = info.height;
 	// usec timebase
 	codec_ctx_[Video]->time_base = { 1, 1000 * 1000 };
-	codec_ctx_[Video]->sw_pix_fmt = AV_PIX_FMT_YUV420P;
-	codec_ctx_[Video]->pix_fmt = AV_PIX_FMT_YUV420P;
+	if (info.pixel_format == libcamera::formats::YUV420)
+		codec_ctx_[Video]->sw_pix_fmt = AV_PIX_FMT_YUV420P;
+	else if (info.pixel_format == libcamera::formats::NV12)
+		codec_ctx_[Video]->sw_pix_fmt = AV_PIX_FMT_NV12;
+	else
+		throw std::runtime_error("libav: unsupported pixel format " + info.pixel_format.toString());
+	codec_ctx_[Video]->pix_fmt = codec_ctx_[Video]->sw_pix_fmt;
 
 	if (info.colour_space)
 	{
@@ -423,8 +428,9 @@ void LibAvEncoder::EncodeBuffer(int fd, size_t size, void *mem, StreamInfo const
 	frame->format = codec_ctx_[Video]->pix_fmt;
 	frame->width = info.width;
 	frame->height = info.height;
-	frame->linesize[0] = info.stride;
-	frame->linesize[1] = frame->linesize[2] = info.stride >> 1;
+	std::vector<PlaneLayout> planes = GetYuvPlaneLayout(info);
+	for (unsigned int i = 0; i < planes.size(); i++)
+		frame->linesize[i] = planes[i].stride;
 	frame->pts = timestamp_us - video_start_ts_ +
 				 (options_->Get().av_sync.value < 0us ? -options_->Get().av_sync.get<std::chrono::microseconds>() : 0);
 
@@ -443,22 +449,21 @@ void LibAvEncoder::EncodeBuffer(int fd, size_t size, void *mem, StreamInfo const
 		desc->objects[0].format_modifier = DRM_FORMAT_MOD_INVALID;
 
 		desc->nb_layers = 1;
-		desc->layers[0].format = DRM_FORMAT_YUV420;
-		desc->layers[0].nb_planes = 3;
-		desc->layers[0].planes[0].object_index = 0;
-		desc->layers[0].planes[0].offset = 0;
-		desc->layers[0].planes[0].pitch = info.stride;
-		desc->layers[0].planes[1].object_index = 0;
-		desc->layers[0].planes[1].offset = info.stride * info.height;
-		desc->layers[0].planes[1].pitch = info.stride >> 1;
-		desc->layers[0].planes[2].object_index = 0;
-		desc->layers[0].planes[2].offset = info.stride * info.height * 5 / 4;
-		desc->layers[0].planes[2].pitch = info.stride >> 1;
+		// The libcamera pixel format fourcc is the DRM fourcc.
+		desc->layers[0].format = info.pixel_format.fourcc();
+		desc->layers[0].nb_planes = planes.size();
+		for (unsigned int i = 0; i < planes.size(); i++)
+		{
+			desc->layers[0].planes[i].object_index = 0;
+			desc->layers[0].planes[i].offset = planes[i].offset;
+			desc->layers[0].planes[i].pitch = planes[i].stride;
+		}
 	}
 	else
 	{
 		frame->buf[0] = av_buffer_create((uint8_t *)mem, size, &LibAvEncoder::releaseBuffer, this, 0);
-		av_image_fill_pointers(frame->data, AV_PIX_FMT_YUV420P, frame->height, frame->buf[0]->data, frame->linesize);
+		av_image_fill_pointers(frame->data, codec_ctx_[Video]->sw_pix_fmt, frame->height, frame->buf[0]->data,
+							   frame->linesize);
 		av_frame_make_writable(frame);
 	}
 

@@ -551,7 +551,7 @@ void RPiCamApp::ConfigureVideo(unsigned int flags)
 
 	// Now we get to override any of the default settings from the options_->Get().
 	StreamConfiguration &cfg = configuration_->at(0);
-	cfg.pixelFormat = libcamera::formats::YUV420;
+	cfg.pixelFormat = options_->Get().pixel_format == "nv12" ? libcamera::formats::NV12 : libcamera::formats::YUV420;
 	cfg.bufferCount = 6; // 6 buffers is better than 4
 	if (options_->Get().buffer_count > 0)
 		cfg.bufferCount = options_->Get().buffer_count;
@@ -1203,8 +1203,9 @@ void RPiCamApp::previewThread()
 				preview_cond_var_.wait(lock);
 		}
 
-		if (item.stream->configuration().pixelFormat != libcamera::formats::YUV420)
-			throw std::runtime_error("Preview windows only support YUV420");
+		const libcamera::PixelFormat &preview_format = item.stream->configuration().pixelFormat;
+		if (preview_format != libcamera::formats::YUV420 && preview_format != libcamera::formats::NV12)
+			throw std::runtime_error("Preview windows only support YUV420 and NV12");
 
 		StreamInfo info = GetStreamInfo(item.stream);
 		FrameBuffer *buffer = item.completed_request->buffers[item.stream];
