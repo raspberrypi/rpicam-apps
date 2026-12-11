@@ -90,7 +90,7 @@ int main(int argc, char *argv[])
 		if (options->Parse(argc, argv))
 		{
 			// Disable any codec (h.264/libav) based operations.
-			options->Set().codec = "yuv420";
+			options->Set().codec = "raw";
 			options->Set().denoise = "cdn_off";
 			options->Set().nopreview = true;
 			if (options->Get().verbose >= 2)

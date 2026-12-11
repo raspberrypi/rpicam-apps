@@ -115,7 +115,7 @@ Encoder *Encoder::Create(VideoOptions *options, const StreamInfo &info)
 	auto &factory = EncoderFactory::GetInstance();
 	factory.LoadEncoderLibraries(options->Get().encoder_libs);
 
-	if (strcasecmp(options->Get().codec.c_str(), "yuv420") == 0)
+	if (strcasecmp(options->Get().codec.c_str(), "raw") == 0)
 		return factory.CreateEncoder("null")(options, info);
 	else if (strcasecmp(options->Get().codec.c_str(), "h264") == 0)
 		return h264_codec_select(options, info);
