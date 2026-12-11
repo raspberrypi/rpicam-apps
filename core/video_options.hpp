@@ -33,7 +33,8 @@ struct VideoOptions : public Options
 			("inline", value<bool>(&v_->inline_headers)->default_value(false)->implicit_value(true),
 			 "Force PPS/SPS header with every I frame (h264 only)")
 			("codec", value<std::string>(&v_->codec)->default_value("h264"),
-			 "Set the codec to use, either h264, libav (if available), mjpeg or yuv420")
+			 "Set the codec to use, either h264, libav (if available), mjpeg or raw (uncompressed frames in the "
+			 "video stream's pixel format, also accepted as yuv420 for backward compatibility)")
 			("pixel-format", value<std::string>(&v_->pixel_format)->default_value("yuv420"),
 			 "Set the pixel format of the video stream, either yuv420 or nv12")
 			("encoder-libs", value<std::string>(&v_->encoder_libs)->default_value(""),

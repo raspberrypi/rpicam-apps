@@ -888,8 +888,8 @@ bool OptsInternal::ParseVideo()
 		codec = "h264";
 	else if (strcasecmp(codec.c_str(), "libav") == 0)
 		codec = "libav";
-	else if (strcasecmp(codec.c_str(), "yuv420") == 0)
-		codec = "yuv420";
+	else if (strcasecmp(codec.c_str(), "raw") == 0 || strcasecmp(codec.c_str(), "yuv420") == 0)
+		codec = "raw"; // "yuv420" is kept for backward compatibility
 	else if (strcasecmp(codec.c_str(), "mjpeg") == 0)
 		codec = "mjpeg";
 	else
