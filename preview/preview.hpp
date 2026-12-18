@@ -44,6 +44,11 @@ public:
 	// Display the buffer. You get given the fd back in the BufferDoneCallback
 	// once its available for re-use.
 	virtual void Show(int fd, std::span<uint8_t> span, StreamInfo const &info) = 0;
+	// False for a preview that never reads span: the buffer then needs no CPU cache sync.
+	virtual bool NeedsCpuAccess() const
+	{
+		return true;
+	}
 	// Reset the preview window, clearing the current buffers and being ready to
 	// show new ones.
 	virtual void Reset() = 0;

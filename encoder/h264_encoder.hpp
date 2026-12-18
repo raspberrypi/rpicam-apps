@@ -21,6 +21,10 @@ public:
 	~H264Encoder();
 	// Encode the given DMABUF.
 	void EncodeBuffer(int fd, size_t size, void *mem, StreamInfo const &info, int64_t timestamp_us) override;
+	bool NeedsCpuAccess() const override
+	{
+		return false;
+	}
 
 private:
 	// We want at least as many output buffers as there are in the camera queue

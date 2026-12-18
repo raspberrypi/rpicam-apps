@@ -43,6 +43,11 @@ public:
 	// Encode the given buffer. The buffer is specified both by an fd and size
 	// describing a DMABUF, and by a mmapped userland pointer.
 	virtual void EncodeBuffer(int fd, size_t size, void *mem, StreamInfo const &info, int64_t timestamp_us) = 0;
+	// False for an encoder that only uses the DMABUF, never mem: the buffer then needs no CPU cache sync.
+	virtual bool NeedsCpuAccess() const
+	{
+		return true;
+	}
 
 protected:
 	InputDoneCallback input_done_callback_;
