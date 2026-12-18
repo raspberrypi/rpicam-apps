@@ -267,6 +267,10 @@ private:
 	bool camera_acquired_ = false;
 	std::unique_ptr<CameraConfiguration> configuration_;
 	std::map<FrameBuffer *, std::vector<std::span<uint8_t>>> mapped_buffers_;
+	// Buffers made coherent for CPU reads since their request completed, synced back when requeued.
+	std::mutex cpu_synced_buffers_mutex_;
+	std::set<FrameBuffer *> cpu_synced_buffers_;
+	void syncForCpuRead(FrameBuffer *fb);
 	std::map<std::string, Stream *> streams_;
 	DmaHeap dma_heap_;
 	std::map<Stream *, std::vector<std::unique_ptr<FrameBuffer>>> frame_buffers_;

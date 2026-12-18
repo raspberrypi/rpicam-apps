@@ -50,7 +50,7 @@ const std::vector<std::span<uint8_t>> &BufferWriteSync::Get() const
 	return planes_;
 }
 
-BufferReadSync::BufferReadSync(RPiCamApp *app, libcamera::FrameBuffer *fb)
+BufferReadSync::BufferReadSync(RPiCamApp *app, libcamera::FrameBuffer *fb, bool cpu_access)
 {
 	auto it = app->mapped_buffers_.find(fb);
 	if (it == app->mapped_buffers_.end())
@@ -59,15 +59,16 @@ BufferReadSync::BufferReadSync(RPiCamApp *app, libcamera::FrameBuffer *fb)
 		return;
 	}
 
-	// DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ happens when the request completes,
-	// so nothing to do here but cache the planes map.
+	// DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ, once per completed request.
+	if (cpu_access)
+		app->syncForCpuRead(fb);
 	planes_ = it->second;
 }
 
 BufferReadSync::~BufferReadSync()
 {
 	// DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ happens when we resend the buffer
-	// in the next request, so nothing to do here.
+	// in the next request (if it was synced), so nothing to do here.
 }
 
 const std::vector<std::span<uint8_t>> &BufferReadSync::Get() const

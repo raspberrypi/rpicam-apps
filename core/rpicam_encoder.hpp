@@ -74,7 +74,7 @@ public:
 
 		StreamInfo info = GetStreamInfo(stream);
 		FrameBuffer *buffer = completed_request->buffers[stream];
-		BufferReadSync r(this, buffer);
+		BufferReadSync r(this, buffer, encoder_->NeedsCpuAccess());
 		std::span span = r.Get()[0];
 		void *mem = span.data();
 		if (!buffer || !mem)

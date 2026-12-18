@@ -845,6 +845,10 @@ void RPiCamApp::StopCamera()
 	// An application might be holding a CompletedRequest, so queueRequest will get
 	// called to delete it later, but we need to know not to try and re-queue it.
 	completed_requests_.clear();
+	{
+		std::lock_guard<std::mutex> lock(cpu_synced_buffers_mutex_);
+		cpu_synced_buffers_.clear();
+	}
 
 	msg_queue_.Clear();
 
@@ -893,16 +897,23 @@ void RPiCamApp::queueRequest(CompletedRequest *completed_request)
 
 	for (auto const &p : buffers)
 	{
-		struct dma_buf_sync dma_sync {};
-		dma_sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
-
 		auto it = mapped_buffers_.find(p.second);
 		if (it == mapped_buffers_.end())
 			throw std::runtime_error("failed to identify queue request buffer");
 
-		int ret = ::ioctl(p.second->planes()[0].fd.get(), DMA_BUF_IOCTL_SYNC, &dma_sync);
-		if (ret)
-			throw std::runtime_error("failed to sync dma buf on queue request");
+		bool cpu_synced;
+		{
+			std::lock_guard<std::mutex> lock(cpu_synced_buffers_mutex_);
+			cpu_synced = cpu_synced_buffers_.erase(p.second) > 0;
+		}
+		if (cpu_synced)
+		{
+			struct dma_buf_sync dma_sync {};
+			dma_sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
+			int ret = ::ioctl(p.second->planes()[0].fd.get(), DMA_BUF_IOCTL_SYNC, &dma_sync);
+			if (ret)
+				throw std::runtime_error("failed to sync dma buf on queue request");
+		}
 
 		if (request->addBuffer(p.first, p.second) < 0)
 			throw std::runtime_error("failed to add buffer to request in QueueRequest");
@@ -1104,6 +1115,20 @@ void RPiCamApp::makeRequests()
 	}
 }
 
+void RPiCamApp::syncForCpuRead(FrameBuffer *fb)
+{
+	// Once per completed request, however many readers: the matching DMA_BUF_SYNC_END happens in queueRequest.
+	std::lock_guard<std::mutex> lock(cpu_synced_buffers_mutex_);
+	if (!cpu_synced_buffers_.insert(fb).second)
+		return;
+
+	struct dma_buf_sync dma_sync {};
+	dma_sync.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
+	int ret = ::ioctl(fb->planes()[0].fd.get(), DMA_BUF_IOCTL_SYNC, &dma_sync);
+	if (ret)
+		LOG_ERROR("failed to sync dma buf for reading");
+}
+
 void RPiCamApp::requestComplete(Request *request)
 {
 	if (request->status() == Request::RequestCancelled)
@@ -1116,17 +1141,13 @@ void RPiCamApp::requestComplete(Request *request)
 		return;
 	}
 
-	struct dma_buf_sync dma_sync {};
-	dma_sync.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
+	// Buffers are synced for CPU reads only when something reads them (BufferReadSync): a buffer only handed to
+	// hardware by its fd (the H.264 encoder, a null preview) needs no cache maintenance, which costs a sizeable part of
+	// a small CPU per frame.
 	for (auto const &buffer_map : request->buffers())
 	{
-		auto it = mapped_buffers_.find(buffer_map.second);
-		if (it == mapped_buffers_.end())
+		if (mapped_buffers_.find(buffer_map.second) == mapped_buffers_.end())
 			throw std::runtime_error("failed to identify request complete buffer");
-
-		int ret = ::ioctl(buffer_map.second->planes()[0].fd.get(), DMA_BUF_IOCTL_SYNC, &dma_sync);
-		if (ret)
-			throw std::runtime_error("failed to sync dma buf on request complete");
 	}
 
 	CompletedRequest *r = new CompletedRequest(sequence_++, request);
@@ -1209,7 +1230,7 @@ void RPiCamApp::previewThread()
 
 		StreamInfo info = GetStreamInfo(item.stream);
 		FrameBuffer *buffer = item.completed_request->buffers[item.stream];
-		BufferReadSync r(this, buffer);
+		BufferReadSync r(this, buffer, preview_->NeedsCpuAccess());
 		std::span span = r.Get()[0];
 
 		// Fill the frame info with the ControlList items and ancillary bits.

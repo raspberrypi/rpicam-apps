@@ -29,7 +29,8 @@ private:
 class BufferReadSync
 {
 public:
-	BufferReadSync(RPiCamApp *app, libcamera::FrameBuffer *fb);
+	// cpu_access false: the planes are only handed on (to hardware, by their fd), never read, so no cache sync.
+	BufferReadSync(RPiCamApp *app, libcamera::FrameBuffer *fb, bool cpu_access = true);
 	~BufferReadSync();
 
 	const std::vector<std::span<uint8_t>> &Get() const;

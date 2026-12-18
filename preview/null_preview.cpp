@@ -27,6 +27,10 @@ public:
 	{
 		done_callback_(fd);
 	}
+	bool NeedsCpuAccess() const override
+	{
+		return false;
+	}
 	// Reset the preview window, clearing the current buffers and being ready to
 	// show new ones.
 	void Reset() override
